@@ -1,4 +1,3 @@
-
 name: Build APK
 on: [push, workflow_dispatch]
 
@@ -8,7 +7,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - run: unzip -q -o LagBoostApp.zip
+      - name: Find project (any zip with lagboost in its name, or already extracted)
+        run: |
+          echo "Files in repo root:"
+          ls -la
+          mkdir -p work
+          find . -maxdepth 1 -type f -iname '*lagboost*.zip' | while read -r z; do
+            echo "Unzipping $z"
+            unzip -q -o "$z" -d work
+          done
+          S=$(find . -name settings.gradle | head -1)
+          if [ -z "$S" ]; then echo "ERROR: no settings.gradle and no lagboost zip found"; exit 1; fi
+          P=$(dirname "$S")
+          echo "Project folder: $P"
+          echo "P=$P" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v4
         with:
@@ -19,10 +31,10 @@ jobs:
         with:
           gradle-version: 8.2.1
 
-      - run: cd LagBoostApp && gradle assembleDebug --no-daemon
+      - run: cd "$P" && gradle assembleDebug --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: LagBoost-apk
-          path: LagBoostApp/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.P }}/app/build/outputs/apk/debug/app-debug.apk
           
