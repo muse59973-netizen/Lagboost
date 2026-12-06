@@ -1,48 +1,20 @@
-name: Build APK
-on: [push, workflow_dispatch]
-
+name: Build iOS IPA (unsigned)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Find project (any zip with lagboost in its name, or already extracted)
-        run: |
-          echo "Files in repo root:"
-          ls -la
-          mkdir -p work
-          find . -maxdepth 1 -type f -iname '*lagboost*.zip' | while read -r z; do
-            echo "Unzipping $z"
-            unzip -q -o "$z" -d work
-          done
-          S=$(find . -name settings.gradle | head -1)
-          if [ -z "$S" ]; then echo "ERROR: no settings.gradle and no lagboost zip found"; exit 1; fi
-          P=$(dirname "$S")
-          echo "Project folder: $P"
-          echo "P=$P" >> "$GITHUB_ENV"
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: 8.2.1
-
-      - name: Build (retries if a download fails)
-        run: |
-          cd "$P"
-          ok=0
-          for i in 1 2 3; do
-            if gradle assembleDebug --no-daemon; then ok=1; break; fi
-            echo "Build attempt $i failed, retrying in 20s"; sleep 20
-          done
-          [ "$ok" = 1 ]
-
+      - run: brew install xcodegen && xcodegen generate
+      - run: |
+          xcodebuild -project LagBoost.xcodeproj -scheme LagBoost -configuration Release \
+            -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/LagBoost.app Payload/
+          zip -qr LagBoost-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: LagBoost-apk
-          path: ${{ env.P }}/app/build/outputs/apk/debug/app-debug.apk
-          
+          name: LagBoost-ipa
+          path: LagBoost-unsigned.ipa
