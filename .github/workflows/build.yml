@@ -31,7 +31,15 @@ jobs:
         with:
           gradle-version: 8.2.1
 
-      - run: cd "$P" && gradle assembleDebug --no-daemon
+      - name: Build (retries if a download fails)
+        run: |
+          cd "$P"
+          ok=0
+          for i in 1 2 3; do
+            if gradle assembleDebug --no-daemon; then ok=1; break; fi
+            echo "Build attempt $i failed, retrying in 20s"; sleep 20
+          done
+          [ "$ok" = 1 ]
 
       - uses: actions/upload-artifact@v4
         with:
